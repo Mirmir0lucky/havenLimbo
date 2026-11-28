@@ -15,6 +15,7 @@
 //! | limbo -> proxy   | 4 UNSUPPORTED | empty, the client cannot show it |
 //! | limbo -> proxy   | 5 SUBMIT| `{"id": "...", "fields": {...}}` as UTF-8 JSON: the id of the pressed button and the values of the dialog inputs |
 
+use crate::handlers::play::antibot;
 use crate::server::batch::Batch;
 use crate::server::client_state::ClientState;
 use crate::server::packet_handler::{PacketHandler, PacketHandlerError};
@@ -37,6 +38,10 @@ const ACTION_CLICK: u8 = 2;
 const ACTION_SHOWN: u8 = 3;
 const ACTION_UNSUPPORTED: u8 = 4;
 const ACTION_SUBMIT: u8 = 5;
+/// proxy -> limbo: start the gravity check (body: required streak as text)
+const ACTION_WATCH_FALL: u8 = 10;
+/// limbo -> proxy: the gravity check was passed
+pub const ACTION_FALL_DONE: u8 = 11;
 
 /// A dialog is a few kilobytes at most; refuse anything absurd.
 const MAX_DIALOG_BYTES: usize = 64 * 1024;
@@ -58,6 +63,12 @@ impl PacketHandler for ServerBoundPluginMessagePacket {
         let Some((action, body)) = split_message(self.data()) else {
             return Ok(batch);
         };
+        if action == ACTION_WATCH_FALL {
+            if client_state.clientbound_state() == State::Play {
+                client_state.start_fall_watch(antibot::parse_streak(body));
+            }
+            return Ok(batch);
+        }
         if action != ACTION_SHOW {
             return Ok(batch);
         }
@@ -267,7 +278,7 @@ impl NbtCursor<'_> {
     }
 }
 
-fn reply(action: u8, body: &[u8]) -> PacketRegistry {
+pub fn reply(action: u8, body: &[u8]) -> PacketRegistry {
     let mut data = Vec::with_capacity(body.len() + 2);
     data.push(VERSION);
     data.push(action);

@@ -1,4 +1,5 @@
 mod commands;
+mod antibot;
 mod dialog;
 pub mod fetch_minecraft_profile;
 mod player_abilities;

@@ -1,3 +1,4 @@
+use crate::handlers::play::antibot;
 use crate::handlers::play::set_player_position_and_rotation::teleport_player_to_spawn_out_of_bounds;
 use crate::server::batch::Batch;
 use crate::server::client_state::ClientState;
@@ -11,10 +12,9 @@ impl PacketHandler for SetPlayerPositionPacket {
         client_state: &mut ClientState,
         server_state: &ServerState,
     ) -> Result<Batch, PacketHandlerError> {
-        Ok(teleport_player_to_spawn_out_of_bounds(
-            client_state,
-            server_state,
-            self.feet_y,
-        ))
+        let mut batch =
+            teleport_player_to_spawn_out_of_bounds(client_state, server_state, self.feet_y);
+        antibot::observe_fall(&mut batch, client_state, self.feet_y);
+        Ok(batch)
     }
 }

@@ -10,6 +10,59 @@ pub enum KeepAliveStatus {
     Enabled,
 }
 
+/// Anti-bot gravity check: a real client falling in the air reports Y positions that follow
+/// the vanilla gravity curve (`v = (v - 0.08) * 0.98` every tick). Bots that do not simulate
+/// physics report a constant or linearly changing Y.
+#[derive(Debug, Clone)]
+pub struct FallWatch {
+    required_streak: u32,
+    last_y: Option<f64>,
+    last_delta: f64,
+    streak: u32,
+    done: bool,
+}
+
+impl FallWatch {
+    const GRAVITY: f64 = 0.08;
+    const DRAG: f64 = 0.98;
+    const TOLERANCE: f64 = 0.003;
+
+    pub const fn new(required_streak: u32) -> Self {
+        Self {
+            required_streak,
+            last_y: None,
+            last_delta: 0.0,
+            streak: 0,
+            done: false,
+        }
+    }
+
+    /// Feeds one reported Y position. Returns true exactly once, when the check is passed.
+    pub fn observe(&mut self, y: f64) -> bool {
+        if self.done {
+            return false;
+        }
+        let Some(last_y) = self.last_y else {
+            self.last_y = Some(y);
+            return false;
+        };
+        let delta = y - last_y;
+        let expected = (self.last_delta - Self::GRAVITY) * Self::DRAG;
+        if (delta - expected).abs() <= Self::TOLERANCE {
+            self.streak += 1;
+        } else {
+            self.streak = 0;
+        }
+        self.last_y = Some(y);
+        self.last_delta = delta;
+        if self.streak >= self.required_streak {
+            self.done = true;
+            return true;
+        }
+        false
+    }
+}
+
 impl Default for ClientState {
     fn default() -> Self {
         Self {
@@ -26,6 +79,7 @@ impl Default for ClientState {
             flying_speed: 0.05,
             player_loaded: false,
             pending_dialog: None,
+            fall_watch: None,
         }
     }
 }
@@ -44,6 +98,7 @@ pub struct ClientState {
     flying_speed: f32,
     player_loaded: bool,
     pending_dialog: Option<pico_nbt::Value>,
+    fall_watch: Option<FallWatch>,
 }
 
 impl ClientState {
@@ -189,6 +244,16 @@ impl ClientState {
         self.pending_dialog.take()
     }
 
+    // Anti-bot
+
+    pub fn start_fall_watch(&mut self, required_streak: u32) {
+        self.fall_watch = Some(FallWatch::new(required_streak));
+    }
+
+    pub const fn fall_watch_mut(&mut self) -> Option<&mut FallWatch> {
+        self.fall_watch.as_mut()
+    }
+
     // Movement
 
     pub const fn is_flight_allowed(&self) -> bool {
@@ -213,5 +278,44 @@ impl ClientState {
 
     pub const fn set_flying_speed(&mut self, flying_speed: f32) {
         self.flying_speed = flying_speed;
+    }
+}
+
+#[cfg(test)]
+mod fall_watch_tests {
+    use super::FallWatch;
+
+    fn falling_positions(start: f64, ticks: usize) -> Vec<f64> {
+        let mut y = start;
+        let mut v = 0.0;
+        let mut out = vec![y];
+        for _ in 0..ticks {
+            v = (v - 0.08) * 0.98;
+            y += v;
+            out.push(y);
+        }
+        out
+    }
+
+    #[test]
+    fn real_fall_passes_once() {
+        let mut watch = FallWatch::new(10);
+        let results: Vec<bool> = falling_positions(300.0, 30)
+            .into_iter()
+            .map(|y| watch.observe(y))
+            .collect();
+        assert_eq!(results.iter().filter(|r| **r).count(), 1);
+    }
+
+    #[test]
+    fn standing_still_never_passes() {
+        let mut watch = FallWatch::new(10);
+        assert!(!(0..100).any(|_| watch.observe(64.0)));
+    }
+
+    #[test]
+    fn constant_speed_fall_never_passes() {
+        let mut watch = FallWatch::new(10);
+        assert!(!(0..100).any(|i| watch.observe(300.0 - f64::from(i) * 0.5)));
     }
 }
