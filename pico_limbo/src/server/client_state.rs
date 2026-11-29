@@ -22,6 +22,39 @@ pub struct FallWatch {
     done: bool,
 }
 
+/// Anti-bot sneak check: the player has to press the sneak key `required` times.
+#[derive(Debug, Clone)]
+pub struct SneakWatch {
+    required: u32,
+    presses: u32,
+    down: bool,
+    done: bool,
+}
+
+impl SneakWatch {
+    pub const fn new(required: u32) -> Self {
+        Self {
+            required,
+            presses: 0,
+            down: false,
+            done: false,
+        }
+    }
+
+    /// Feeds the current sneak state. Returns true exactly once, when enough presses were counted.
+    pub const fn observe(&mut self, sneaking: bool) -> bool {
+        if sneaking && !self.down {
+            self.presses += 1;
+        }
+        self.down = sneaking;
+        if !self.done && self.presses >= self.required {
+            self.done = true;
+            return true;
+        }
+        false
+    }
+}
+
 impl FallWatch {
     const GRAVITY: f64 = 0.08;
     const DRAG: f64 = 0.98;
@@ -80,6 +113,7 @@ impl Default for ClientState {
             player_loaded: false,
             pending_dialog: None,
             fall_watch: None,
+            sneak_watch: None,
         }
     }
 }
@@ -99,6 +133,7 @@ pub struct ClientState {
     player_loaded: bool,
     pending_dialog: Option<pico_nbt::Value>,
     fall_watch: Option<FallWatch>,
+    sneak_watch: Option<SneakWatch>,
 }
 
 impl ClientState {
@@ -250,6 +285,14 @@ impl ClientState {
         self.fall_watch = Some(FallWatch::new(required_streak));
     }
 
+    pub fn start_sneak_watch(&mut self, required: u32) {
+        self.sneak_watch = Some(SneakWatch::new(required));
+    }
+
+    pub const fn sneak_watch_mut(&mut self) -> Option<&mut SneakWatch> {
+        self.sneak_watch.as_mut()
+    }
+
     pub const fn fall_watch_mut(&mut self) -> Option<&mut FallWatch> {
         self.fall_watch.as_mut()
     }
@@ -317,5 +360,21 @@ mod fall_watch_tests {
     fn constant_speed_fall_never_passes() {
         let mut watch = FallWatch::new(10);
         assert!(!(0..100).any(|i| watch.observe(300.0 - f64::from(i) * 0.5)));
+    }
+}
+
+#[cfg(test)]
+mod sneak_watch_tests {
+    use super::SneakWatch;
+
+    #[test]
+    fn counts_presses_not_ticks() {
+        let mut w = SneakWatch::new(2);
+        assert!(!w.observe(true));
+        assert!(!w.observe(true)); // still held: one press
+        assert!(!w.observe(false));
+        assert!(w.observe(true)); // second press
+        assert!(!w.observe(false));
+        assert!(!w.observe(true)); // fires only once
     }
 }

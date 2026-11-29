@@ -34,7 +34,9 @@ use minecraft_packets::play::game_event_packet::GameEventPacket;
 use minecraft_packets::play::legacy_chat_message_packet::LegacyChatMessagePacket;
 use minecraft_packets::play::legacy_set_title_packet::LegacySetTitlePacket;
 use minecraft_packets::play::login_packet::LoginPacket;
+use minecraft_packets::play::player_command_packet::PlayerCommandPacket;
 use minecraft_packets::play::player_info_update_packet::PlayerInfoUpdatePacket;
+use minecraft_packets::play::player_input_packet::PlayerInputPacket;
 use minecraft_packets::play::player_loaded_packet::PlayerLoadedPacket;
 use minecraft_packets::play::server_bound_player_abilities_packet::ServerBoundPlayerAbilitiesPacket;
 use minecraft_packets::play::server_bound_plugin_message_packet::ServerBoundPluginMessagePacket;
@@ -398,6 +400,16 @@ pub enum PacketRegistry {
     )]
     PlayerLoaded(PlayerLoadedPacket),
 
+    #[protocol_id(
+        state = "play",
+        bound = "serverbound",
+        name = "minecraft:player_command"
+    )]
+    PlayerCommand(PlayerCommandPacket),
+
+    #[protocol_id(state = "play", bound = "serverbound", name = "minecraft:player_input")]
+    PlayerInput(PlayerInputPacket),
+
     #[protocol_id(state = "play", bound = "clientbound", name = "minecraft:show_dialog")]
     ShowDialog(ShowDialogPacket),
 
@@ -432,6 +444,8 @@ impl PacketHandler for PacketRegistry {
             Self::ServerBoundPluginMessage(packet) => packet.handle(client_state, server_state),
             Self::CustomClickAction(packet) => packet.handle(client_state, server_state),
             Self::PlayerLoaded(packet) => packet.handle(client_state, server_state),
+            Self::PlayerCommand(packet) => packet.handle(client_state, server_state),
+            Self::PlayerInput(packet) => packet.handle(client_state, server_state),
             _ => Err(PacketHandlerError::custom("Unhandled packet")),
         }
     }

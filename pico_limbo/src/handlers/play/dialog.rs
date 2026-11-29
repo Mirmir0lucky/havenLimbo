@@ -42,6 +42,10 @@ const ACTION_SUBMIT: u8 = 5;
 const ACTION_WATCH_FALL: u8 = 10;
 /// limbo -> proxy: the gravity check was passed
 pub const ACTION_FALL_DONE: u8 = 11;
+/// proxy -> limbo: count sneak presses (body: required presses as text).
+const ACTION_WATCH_SNEAK: u8 = 12;
+/// limbo -> proxy: the sneak challenge was passed.
+pub const ACTION_SNEAK_DONE: u8 = 13;
 
 /// A dialog is a few kilobytes at most; refuse anything absurd.
 const MAX_DIALOG_BYTES: usize = 64 * 1024;
@@ -66,6 +70,12 @@ impl PacketHandler for ServerBoundPluginMessagePacket {
         if action == ACTION_WATCH_FALL {
             if client_state.clientbound_state() == State::Play {
                 client_state.start_fall_watch(antibot::parse_streak(body));
+            }
+            return Ok(batch);
+        }
+        if action == ACTION_WATCH_SNEAK {
+            if client_state.clientbound_state() == State::Play {
+                client_state.start_sneak_watch(antibot::parse_count(body, 3, 1, 20));
             }
             return Ok(batch);
         }
