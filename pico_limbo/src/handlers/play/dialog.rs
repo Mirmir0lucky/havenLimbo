@@ -16,6 +16,8 @@
 //! | limbo -> proxy   | 5 SUBMIT| `{"id": "...", "fields": {...}}` as UTF-8 JSON: the id of the pressed button and the values of the dialog inputs |
 
 use crate::handlers::play::antibot;
+use crate::handlers::play::antibot_blocks;
+use crate::handlers::play::set_player_position_and_rotation::teleport_player_to_spawn;
 use crate::server::batch::Batch;
 use crate::server::client_state::ClientState;
 use crate::server::packet_handler::{PacketHandler, PacketHandlerError};
@@ -46,6 +48,12 @@ pub const ACTION_FALL_DONE: u8 = 11;
 const ACTION_WATCH_SNEAK: u8 = 12;
 /// limbo -> proxy: the sneak challenge was passed.
 pub const ACTION_SNEAK_DONE: u8 = 13;
+/// proxy -> limbo: start a block challenge (body: `mode|block|times`).
+const ACTION_WATCH_BLOCKS: u8 = 14;
+/// limbo -> proxy: the block challenge was passed.
+pub const ACTION_BLOCKS_DONE: u8 = 15;
+/// limbo -> proxy: the block challenge cannot run for this client (the proxy skips it).
+pub const ACTION_BLOCKS_UNSUPPORTED: u8 = 16;
 
 /// A dialog is a few kilobytes at most; refuse anything absurd.
 const MAX_DIALOG_BYTES: usize = 64 * 1024;
@@ -57,7 +65,7 @@ impl PacketHandler for ServerBoundPluginMessagePacket {
     fn handle(
         &self,
         client_state: &mut ClientState,
-        _server_state: &ServerState,
+        server_state: &ServerState,
     ) -> Result<Batch, PacketHandlerError> {
         let mut batch = Batch::new();
 
@@ -67,8 +75,24 @@ impl PacketHandler for ServerBoundPluginMessagePacket {
         let Some((action, body)) = split_message(self.data()) else {
             return Ok(batch);
         };
+        if action == ACTION_WATCH_BLOCKS {
+            if client_state.clientbound_state() == State::Play {
+                match antibot_blocks::parse_request(body) {
+                    Some(request) => {
+                        antibot_blocks::start(&mut batch, client_state, server_state, &request);
+                    }
+                    None => batch.queue(|| reply(ACTION_BLOCKS_UNSUPPORTED, &[])),
+                }
+            }
+            return Ok(batch);
+        }
         if action == ACTION_WATCH_FALL {
             if client_state.clientbound_state() == State::Play {
+                // Remove the block-challenge platform (if any) and drop the player back to the spawn
+                if client_state.block_watch_mut().is_some() {
+                    antibot_blocks::stop(&mut batch, client_state);
+                    teleport_player_to_spawn(client_state, server_state, &mut batch);
+                }
                 client_state.start_fall_watch(antibot::parse_streak(body));
             }
             return Ok(batch);

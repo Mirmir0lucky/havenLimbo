@@ -13,6 +13,19 @@ impl Position {
     pub fn new(x: f64, y: f64, z: f64) -> Self {
         Position { x, y, z }
     }
+
+    /// Block coordinates (floored).
+    pub fn block_x(&self) -> i32 {
+        self.x.floor() as i32
+    }
+
+    pub fn block_y(&self) -> i32 {
+        self.y.floor() as i32
+    }
+
+    pub fn block_z(&self) -> i32 {
+        self.z.floor() as i32
+    }
 }
 
 impl DecodePacket for Position {

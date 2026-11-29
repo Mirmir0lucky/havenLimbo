@@ -19,6 +19,7 @@ use minecraft_packets::login::login_disconnect_packet::LoginDisconnectPacket;
 use minecraft_packets::login::login_state_packet::LoginStartPacket;
 use minecraft_packets::login::login_success_packet::LoginFinishedPacket;
 use minecraft_packets::login::set_compression_packet::SetCompressionPacket;
+use minecraft_packets::play::block_update_packet::BlockUpdatePacket;
 use minecraft_packets::play::boss_bar_packet::BossBarPacket;
 use minecraft_packets::play::chat_command_packet::ChatCommandPacket;
 use minecraft_packets::play::chat_message_packet::ChatMessagePacket;
@@ -34,6 +35,7 @@ use minecraft_packets::play::game_event_packet::GameEventPacket;
 use minecraft_packets::play::legacy_chat_message_packet::LegacyChatMessagePacket;
 use minecraft_packets::play::legacy_set_title_packet::LegacySetTitlePacket;
 use minecraft_packets::play::login_packet::LoginPacket;
+use minecraft_packets::play::player_action_packet::PlayerActionPacket;
 use minecraft_packets::play::player_command_packet::PlayerCommandPacket;
 use minecraft_packets::play::player_info_update_packet::PlayerInfoUpdatePacket;
 use minecraft_packets::play::player_input_packet::PlayerInputPacket;
@@ -56,6 +58,7 @@ use minecraft_packets::play::tab_list_packet::TabListPacket;
 use minecraft_packets::play::transfer_packet::TransferPacket;
 use minecraft_packets::play::update_light_packet::UpdateLightPacket;
 use minecraft_packets::play::update_time_packet::UpdateTimePacket;
+use minecraft_packets::play::use_item_on_packet::UseItemOnPacket;
 use minecraft_packets::status::ping_request_packet::PingRequestPacket;
 use minecraft_packets::status::ping_response_packet::PongResponsePacket;
 use minecraft_packets::status::status_request_packet::StatusRequestPacket;
@@ -410,6 +413,19 @@ pub enum PacketRegistry {
     #[protocol_id(state = "play", bound = "serverbound", name = "minecraft:player_input")]
     PlayerInput(PlayerInputPacket),
 
+    #[protocol_id(state = "play", bound = "clientbound", name = "minecraft:block_update")]
+    BlockUpdate(BlockUpdatePacket),
+
+    #[protocol_id(state = "play", bound = "serverbound", name = "minecraft:use_item_on")]
+    UseItemOn(UseItemOnPacket),
+
+    #[protocol_id(
+        state = "play",
+        bound = "serverbound",
+        name = "minecraft:player_action"
+    )]
+    PlayerAction(PlayerActionPacket),
+
     #[protocol_id(state = "play", bound = "clientbound", name = "minecraft:show_dialog")]
     ShowDialog(ShowDialogPacket),
 
@@ -446,6 +462,8 @@ impl PacketHandler for PacketRegistry {
             Self::PlayerLoaded(packet) => packet.handle(client_state, server_state),
             Self::PlayerCommand(packet) => packet.handle(client_state, server_state),
             Self::PlayerInput(packet) => packet.handle(client_state, server_state),
+            Self::UseItemOn(packet) => packet.handle(client_state, server_state),
+            Self::PlayerAction(packet) => packet.handle(client_state, server_state),
             _ => Err(PacketHandlerError::custom("Unhandled packet")),
         }
     }

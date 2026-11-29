@@ -22,6 +22,64 @@ pub struct FallWatch {
     done: bool,
 }
 
+/// What the player has to do with the challenge blocks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BlockMode {
+    /// Right-click the target blocks.
+    Click,
+    /// Start digging the target blocks.
+    Break,
+}
+
+/// Anti-bot block challenge: the player stands on a small platform with target blocks in front.
+#[derive(Debug, Clone)]
+pub struct BlockWatch {
+    pub mode: BlockMode,
+    required: u32,
+    count: u32,
+    done: bool,
+    /// Target block positions.
+    pub targets: Vec<(i32, i32, i32)>,
+    /// Block state id of the target block, used to restore it after a dig attempt.
+    pub target_state: i32,
+    /// Every block that was placed (platform and targets), removed again when the check ends.
+    pub placed: Vec<(i32, i32, i32)>,
+}
+
+impl BlockWatch {
+    pub fn new(
+        mode: BlockMode,
+        required: u32,
+        targets: Vec<(i32, i32, i32)>,
+        target_state: i32,
+        placed: Vec<(i32, i32, i32)>,
+    ) -> Self {
+        Self {
+            mode,
+            required,
+            count: 0,
+            done: false,
+            targets,
+            target_state,
+            placed,
+        }
+    }
+
+    pub fn is_target(&self, pos: (i32, i32, i32)) -> bool {
+        self.targets.contains(&pos)
+    }
+
+    /// Counts one interaction. Returns true exactly once, when enough were counted.
+    pub const fn hit(&mut self) -> bool {
+        self.count += 1;
+        if !self.done && self.count >= self.required {
+            self.done = true;
+            return true;
+        }
+        false
+    }
+}
+
 /// Anti-bot sneak check: the player has to press the sneak key `required` times.
 #[derive(Debug, Clone)]
 pub struct SneakWatch {
@@ -114,6 +172,7 @@ impl Default for ClientState {
             pending_dialog: None,
             fall_watch: None,
             sneak_watch: None,
+            block_watch: None,
         }
     }
 }
@@ -134,6 +193,7 @@ pub struct ClientState {
     pending_dialog: Option<pico_nbt::Value>,
     fall_watch: Option<FallWatch>,
     sneak_watch: Option<SneakWatch>,
+    block_watch: Option<BlockWatch>,
 }
 
 impl ClientState {
@@ -289,6 +349,18 @@ impl ClientState {
         self.sneak_watch = Some(SneakWatch::new(required));
     }
 
+    pub fn start_block_watch(&mut self, watch: BlockWatch) {
+        self.block_watch = Some(watch);
+    }
+
+    pub const fn block_watch_mut(&mut self) -> Option<&mut BlockWatch> {
+        self.block_watch.as_mut()
+    }
+
+    pub const fn take_block_watch(&mut self) -> Option<BlockWatch> {
+        self.block_watch.take()
+    }
+
     pub const fn sneak_watch_mut(&mut self) -> Option<&mut SneakWatch> {
         self.sneak_watch.as_mut()
     }
@@ -376,5 +448,20 @@ mod sneak_watch_tests {
         assert!(w.observe(true)); // second press
         assert!(!w.observe(false));
         assert!(!w.observe(true)); // fires only once
+    }
+}
+
+#[cfg(test)]
+mod block_watch_tests {
+    use super::{BlockMode, BlockWatch};
+
+    #[test]
+    fn counts_hits_on_targets() {
+        let mut w = BlockWatch::new(BlockMode::Click, 2, vec![(0, 1, 2)], 5, vec![]);
+        assert!(w.is_target((0, 1, 2)));
+        assert!(!w.is_target((9, 9, 9)));
+        assert!(!w.hit());
+        assert!(w.hit());
+        assert!(!w.hit());
     }
 }

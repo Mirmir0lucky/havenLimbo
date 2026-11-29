@@ -15,6 +15,8 @@ pub mod legacy_chat_message_packet;
 pub mod legacy_set_title_packet;
 pub mod login_packet;
 pub mod player_info_update_packet;
+pub mod block_update_packet;
+pub mod player_action_packet;
 pub mod player_command_packet;
 pub mod player_input_packet;
 pub mod player_loaded_packet;
@@ -36,6 +38,7 @@ pub mod system_chat_message_packet;
 pub mod tab_list_packet;
 pub mod transfer_packet;
 pub mod update_light_packet;
+pub mod use_item_on_packet;
 pub mod update_time_packet;
 
 pub use data::chunk_context::{VoidChunkContext, WorldContext};
